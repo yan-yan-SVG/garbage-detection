@@ -43,6 +43,32 @@ def parse_args():
     return ap.parse_args()
 
 
+def resolve_data_yaml(src):
+    """
+    生成一份 path 为绝对路径的数据集配置。
+
+    ultralytics 解析 data.yaml 里的 `path` 时，是相对「当前工作目录」
+    而不是相对 yaml 文件所在目录，因此仓库里不能直接写相对路径，
+    否则换个目录启动训练就会找不到图片。
+
+    这里在运行时把 path 替换为数据集目录的绝对路径，
+    写到 runs/data.resolved.yaml，既保证可移植又不污染源配置。
+    """
+    import yaml
+
+    with open(src, 'r', encoding='utf-8') as f:
+        data = yaml.safe_load(f) or {}
+
+    data['path'] = os.path.dirname(os.path.abspath(src))
+
+    out_dir = os.path.join(Config.BASE_DIR, 'runs')
+    os.makedirs(out_dir, exist_ok=True)
+    out = os.path.join(out_dir, 'data.resolved.yaml')
+    with open(out, 'w', encoding='utf-8') as f:
+        yaml.safe_dump(data, f, allow_unicode=True, sort_keys=False)
+    return out
+
+
 def main():
     args = parse_args()
     from ultralytics import YOLO
@@ -52,10 +78,13 @@ def main():
         print('请检查 datasets/GarbageSorting/data.yaml')
         return 1
 
+    # 生成 path 为绝对路径的配置，避免受当前工作目录影响
+    data_yaml = resolve_data_yaml(args.data)
+
     print('=' * 62)
     print('GarbageDetection 训练任务')
     print('=' * 62)
-    print('数据配置 : {}'.format(args.data))
+    print('数据配置 : {}'.format(data_yaml))
     print('初始权重 : {}'.format(args.weights))
     print('轮数/批量: {} / {}'.format(args.epochs, args.batch))
     print('输入尺寸 : {}'.format(args.imgsz))
@@ -64,7 +93,7 @@ def main():
     model = YOLO(args.weights)
 
     train_kwargs = dict(
-        data=args.data,
+        data=data_yaml,
         epochs=args.epochs,
         batch=args.batch,
         imgsz=args.imgsz,

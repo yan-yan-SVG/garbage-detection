@@ -1,6 +1,9 @@
 # 垃圾分类检测数据集配置
-# path 留空时 ultralytics 会以本文件所在目录为根，
-# 因此整个项目可以任意移动 / 拷贝而不失效。
+#
+# 注意：ultralytics 解析此处的 `path` 时是相对「当前工作目录」，
+# 而不是相对本文件所在目录，所以不能直接写相对路径。
+# train.py 会在运行时生成 path 为绝对路径的 runs/data.resolved.yaml，
+# 以保证在任意目录下执行训练都能找到图片。
 path: .
 
 train: images/train   # 1920 张

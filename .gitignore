@@ -27,6 +27,7 @@ reports/*
 runs/detect/
 runs/train/weights/
 runs/train/*.jpg
+runs/data.resolved.yaml
 
 # IDE
 .idea/
