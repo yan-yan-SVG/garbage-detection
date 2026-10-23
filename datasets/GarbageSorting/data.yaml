@@ -1,0 +1,14 @@
+# 垃圾分类检测数据集配置
+# path 留空时 ultralytics 会以本文件所在目录为根，
+# 因此整个项目可以任意移动 / 拷贝而不失效。
+path: .
+
+train: images/train   # 1920 张
+val: images/val       # 548 张
+test: images/test     # 275 张
+
+# 类别数
+nc: 4
+
+# 类别名称（顺序与模型输出 class id 严格对应）
+names: ['Recyclable', 'Hazardous', 'Kitchen', 'Other']

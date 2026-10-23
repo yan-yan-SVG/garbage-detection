@@ -1,0 +1,213 @@
+# GarbageDetection · 智能垃圾分类检测系统
+
+> 基于 YOLOv8 的四分类垃圾目标检测桌面客户端。
+> 支持图片 / 视频 / 摄像头实时检测、批量推理、结果导出与推理加速对比。
+
+---
+
+## 项目简介
+
+本项目是一个自研的垃圾分类目标检测应用。前端使用 **PyQt5** 构建桌面交互界面，
+后端基于 **Ultralytics YOLOv8** 目标检测模型，在自建的 2743 张垃圾图像数据集上
+完成微调训练，实现可回收物 / 有害物 / 厨余物 / 其他物 四类垃圾的实时识别。
+
+### 核心能力
+
+| 能力 | 说明 |
+| --- | --- |
+| 多源输入 | 单张图片、视频文件逐帧检测、本地摄像头实时推理、目录批量检测 |
+| 异步推理 | 所有耗时操作置于 `QThread` 子线程，界面全程响应不卡死 |
+| 实时指标 | 单帧耗时、FPS、平均置信度、目标计数实时刷新 |
+| 统计分析 | 类别占比环形图、置信度分布直方图、训练指标曲线可视化 |
+| 结果导出 | 一键导出 CSV / JSON，附类别汇总统计表 |
+| 推理加速 | ONNX Runtime 后端可切换，自动生成 PyTorch vs ONNX 性能对比报告 |
+| 双模式运行 | 图形界面 + 命令行批处理，便于接入服务端或 CI 流程 |
+
+---
+
+## 界面预览
+
+> 运行 `python MainProgram.py` 启动；截图由 `python ui_selfcheck.py` 自动生成
+> 至 `reports/ui_preview.png`。
+
+![界面预览](reports/ui_preview.png)
+
+界面采用左（数据源 + 推理参数）/ 中（检测画布 + 结果明细）/ 右（运行指标 + 统计图表）
+三栏布局：
+
+- **左栏**：四种数据源入口、置信度 / IoU / 推理尺寸滑块、推理后端切换、导出与报告操作
+- **中栏**：自适应缩放的检测画布（点击检测框与右侧表格联动高亮）、检测结果明细表
+- **右栏**：目标数 / 单帧耗时 / FPS / 平均置信度四项指标、类别占比环形图、
+  置信度分布直方图、训练过程 mAP 与 Precision/Recall 曲线
+
+所有耗时操作（模型加载、图片 / 批量 / 视频检测）均在 `QThread` 子线程执行，
+界面全程可响应，不出现假死。
+
+---
+
+## 技术栈
+
+- **模型**: YOLOv8n (Ultralytics) · 4 类目标检测
+- **界面**: PyQt5 · 自定义 QPainter 图表 · SVG 矢量图标
+- **图像**: OpenCV · Pillow
+- **加速**: ONNX Runtime
+- **训练**: Ultralytics 训练管线 · 2743 张自标注图像 (1920/548/275)
+
+---
+
+## 快速开始
+
+```bash
+# 1. 安装依赖（CPU 版 torch）
+pip install -r requirements.txt
+
+# 2. 运行桌面客户端
+python MainProgram.py
+
+# 3. 命令行批量检测
+python detect_cli.py TestFiles/ --export-csv --export-json
+
+# 4. 导出 ONNX 并生成推理加速对比报告
+python export_onnx.py
+
+# 5. 界面自检（离屏启动 + 截图，改版后快速验证布局）
+python ui_selfcheck.py
+```
+
+### 目录结构
+
+```
+GarbageDetection/
+├── MainProgram.py           # 主窗口：界面组装与交互逻辑
+├── Config.py                # 全局配置：路径、类别元数据、配色、默认参数
+├── detect_cli.py            # 命令行检测入口（无 GUI 依赖）
+├── detect_tools.py          # 图像 / 标注工具函数
+├── train.py                 # 训练脚本
+├── export_onnx.py           # ONNX 导出 + 推理加速基准测试
+├── ui_selfcheck.py          # 界面自检：离屏启动并截图到 reports/
+├── prepare_assets.py        # 装饰素材后处理（抠图 / 裁切 / 切分）
+│
+├── UIProgram/
+│   ├── theme.py             # 设计令牌与 QSS 样式表
+│   ├── icons.py             # SVG 矢量图标工厂
+│   ├── runtime_preload.py   # torch 预加载（规避 Windows OpenMP 冲突）
+│   ├── assets/              # 界面素材（logo / 空状态插画 / 分类图标）
+│   ├── core/
+│   │   ├── detector.py      # 检测器封装（PyTorch / ONNX 双后端）
+│   │   ├── worker.py        # 后台推理线程
+│   │   └── exporter.py      # CSV / JSON 结果导出
+│   └── widgets/
+│       ├── panels.py        # 画布、指标卡、结果表
+│       └── charts.py        # 环形图、训练曲线、置信度直方图
+│
+├── models/best.pt           # 训练产出的最优权重
+├── models/best.onnx         # 导出的 ONNX 模型
+├── datasets/GarbageSorting/ # 数据集（images / labels / data.yaml）
+├── runs/train/              # 训练日志、曲线图、results.csv
+├── TestFiles/               # 测试样例
+└── reports/                 # 界面截图与加速对比报告
+```
+
+---
+
+## 模型训练
+
+```bash
+python train.py --epochs 250 --batch 16
+```
+
+训练完成后 `best.pt` 会自动同步到 `models/` 目录供 GUI 直接加载。
+关键超参：`seed=42` 保证实验可复现，`cache=True` 加速数据读取，
+`patience=50` 早停避免过拟合。
+
+### 模型指标
+
+在 `runs/train/results.csv` 中记录了完整训练过程，界面右侧「训练指标」
+面板会实时绘制 mAP / Precision / Recall 曲线。
+
+| 指标 | 数值 |
+| --- | --- |
+| mAP@0.5 | 0.864 |
+| mAP@0.5:0.95 | 0.588 |
+| Precision | 0.885 |
+| Recall | 0.750 |
+
+---
+
+## 推理加速对比
+
+```bash
+python export_onnx.py          # 导出 ONNX + 跑基准测试
+```
+
+脚本会导出 ONNX 模型，在同一批测试图上对比两种后端的**纯前向延迟**
+（预处理不计入计时，两端口径一致），并额外校验两个后端的输出一致性。
+
+本机实测（30 张测试图，CPU 推理，输入尺寸 640）：
+
+| 后端 | 平均延迟 | P95 | 吞吐量 |
+| --- | --- | --- | --- |
+| PyTorch (best.pt) | 73.18 ms | 77.61 ms | 13.7 FPS |
+| ONNX Runtime | **67.29 ms** | **70.30 ms** | **14.9 FPS** |
+
+- ONNX Runtime 平均延迟降低 **8.0%**，吞吐提升至 **1.09×**
+- **输出一致性校验**：两个后端原始预测张量最大绝对误差 `8.70e-03`（浮点误差量级），
+  端到端检测结果完全一致 —— 类别、置信度、检测框坐标逐像素相同，
+  可在界面上一键切换后端而不影响检测效果
+
+完整报告见 [`reports/benchmark.md`](reports/benchmark.md)。
+
+> 说明：纯 CPU 环境下 ONNX 的收益有限，其主要价值在于 GPU 部署
+> （TensorRT / CUDA Execution Provider）与移动端（NNAPI / CoreML）场景；
+> 本项目通过双后端可切换设计，保证换部署环境时业务代码零改动。
+
+---
+
+## 关键设计说明
+
+### 1. 全部路径基于 `__file__` 推导
+
+项目可在任意目录下启动，不依赖当前工作目录。数据集会话配置
+`data.yaml` 使用相对路径 `path: .`，整体拷贝不会失效。
+
+### 2. UI 与推理逻辑完全解耦
+
+`UIProgram/core/detector.py` 不依赖任何 Qt 代码，可独立用于
+脚本、服务器或 CI 流水线；GUI 层通过信号接收结果。
+
+### 3. 图表自绘而非引入 matplotlib
+
+环形图、训练曲线、置信度直方图全部用 `QPainter` 实现，
+启动快、无额外依赖，且样式与界面主题完全统一。
+
+### 4. 标注解析不使用 `eval()`
+
+原始实现用 `eval()` 解析 YOLO 标注文件，存在任意代码执行风险，
+现改为安全的 `float()` 解析。
+
+### 5. 双后端预处理完全对齐
+
+PyTorch 与 ONNX 两条推理链路共用同一套 letterbox 预处理与坐标还原逻辑，
+因此切换后端不会改变检测结果（已通过逐像素比对验证）。
+
+### 6. Windows 上 torch 与 PyQt5 的加载顺序
+
+Qt 与 PyTorch 各自打包了一份 OpenMP 运行库，若先加载 Qt 再加载 torch，
+`c10.dll` 初始化会失败（`WinError 1114`）。项目在入口处统一先导入 torch，
+并在 `UIProgram/__init__.py` 中避免 eager import，防止命令行工具被拖入 Qt 依赖。
+
+---
+
+## 快捷键
+
+| 快捷键 | 功能 |
+| --- | --- |
+| `Ctrl+O` | 打开图片 |
+| `Ctrl+E` | 导出检测结果 |
+
+---
+
+## 许可
+
+数据集与预训练权重遵循各自原始许可；本项目代码部分采用 MIT License。
+详见 [LICENSE](LICENSE)。

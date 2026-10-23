@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+
+# PyQt
+*.pyc
+*.ui.bak
+
+# 推理产物
+models/*.onnx
+
+# 输出目录
+save_data/*
+!save_data/.gitkeep
+exports/*
+!exports/.gitkeep
+reports/*
+!reports/.gitkeep
+
+# 训练中间产物（保留 results.csv 与关键曲线图）
+runs/detect/
+runs/train/weights/
+runs/train/*.jpg
+
+# IDE
+.idea/
+.vscode/
+*.iml
+.playwright-mcp/
+
+# 系统
+.DS_Store
+Thumbs.db
+
+# 素材生成中间文件
+generated-images/

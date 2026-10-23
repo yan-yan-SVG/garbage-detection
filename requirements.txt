@@ -1,0 +1,29 @@
+# GarbageDetection 运行依赖
+# 安装：pip install -r requirements.txt
+#
+# 说明：
+# - torch 默认装 CPU 版；如需 GPU 请按 pytorch.org 官方指引单独安装
+# - ultralytics 8.1+ 依赖 torch>=1.8，与旧版锁定的 torch==1.9.0 不兼容，
+#   此处放开下限以适配新版本
+# - 图表全部用 QPainter 自绘，不需要 matplotlib 作为 GUI 依赖
+
+# ---- 深度学习与推理
+torch>=1.13.0
+torchvision>=0.14.0
+ultralytics>=8.1.0
+
+# ---- 图像处理
+opencv-python>=4.8.0
+pillow>=10.0.0
+numpy>=1.24.0
+
+# ---- GUI
+PyQt5>=5.15.0
+
+# ---- ONNX 加速（可选，仅 export_onnx.py 需要）
+onnx>=1.14.0
+onnxruntime>=1.16.0
+
+# ---- 配置与数据
+pyyaml>=6.0
+pandas>=2.0.0
