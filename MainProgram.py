@@ -67,7 +67,6 @@ class MainWindow(QMainWindow):
         self.setWindowIcon(icons.app_icon())
         self.resize(1440, 1000)
         self.setMinimumSize(1180, 700)
-
         # ---- 运行时状态
         self.detector = None
         self.model_ready = False
@@ -86,9 +85,33 @@ class MainWindow(QMainWindow):
         self._apply_style()
         self._connect_signals()
         self._load_model_async()
+        self._center_on_screen()
 
         # 训练曲线与模型无关，界面起来就能显示
         self.training_chart.load_from_csv(Config.TRAIN_RESULTS_CSV)
+
+    def _center_on_screen(self):
+        """
+        把窗口放到当前屏幕的可见区域内并居中。
+
+        多显示器环境下 Qt 的默认窗口位置可能落在副屏或屏幕之外
+        （例如虚拟屏 3627x1389 时，窗口会开到 x=2156 处而用户根本看不到），
+        这里统一按「鼠标所在屏幕」居中，并保证不超出可用区域。
+        """
+        from PyQt5.QtGui import QCursor
+        from PyQt5.QtWidgets import QApplication
+
+        screen = QApplication.screenAt(QCursor.pos()) or \
+            QApplication.primaryScreen()
+        if screen is None:
+            return
+        geo = screen.availableGeometry()
+
+        width = min(self.width(), geo.width() - 40)
+        height = min(self.height(), geo.height() - 40)
+        self.resize(width, height)
+        self.move(geo.center().x() - width // 2,
+                  geo.center().y() - height // 2)
 
         Config.ensure_dirs()
 
