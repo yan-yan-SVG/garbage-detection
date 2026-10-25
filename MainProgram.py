@@ -934,7 +934,7 @@ class MainWindow(QMainWindow):
         event.accept()
 
 
-def run_selftest(out_path=None):
+def run_selftest(out_path=None, show_dialog=True):
     """
     无界面自检：检查资源、加载模型、对样例图跑一次真实推理。
 
@@ -942,6 +942,7 @@ def run_selftest(out_path=None):
 
         GarbageDetection.exe --selftest
 
+    自动化场景加 --no-dialog，避免弹窗阻塞。
     返回 0 表示全部通过。
     """
     import time
@@ -954,11 +955,24 @@ def run_selftest(out_path=None):
     lines = []
     ok = True
 
+    # 实时落盘：万一中途崩溃，也能看出卡在哪一步
+    report_path = out_path or os.path.join(Config.OUT_DIR, 'selftest_report.txt')
+    try:
+        os.makedirs(os.path.dirname(report_path) or '.', exist_ok=True)
+        log_file = open(report_path, 'w', encoding='utf-8')
+    except OSError:
+        log_file = None
+
     def check(name, passed, detail=''):
         nonlocal ok
         ok = ok and passed
-        lines.append('[{}] {:<28} {}'.format('PASS' if passed else 'FAIL',
-                                             name, detail))
+        line = '[{}] {:<28} {}'.format('PASS' if passed else 'FAIL',
+                                      name, detail)
+        lines.append(line)
+        print(line)
+        if log_file is not None:
+            log_file.write(line + '\n')
+            log_file.flush()
 
     lines.append('GarbageDetection 自检报告')
     lines.append('生成时间: {}'.format(time.strftime('%Y-%m-%d %H:%M:%S')))
@@ -966,6 +980,11 @@ def run_selftest(out_path=None):
     lines.append('资源目录  : {}'.format(Config.RES_DIR))
     lines.append('输出目录  : {}'.format(Config.OUT_DIR))
     lines.append('-' * 60)
+    for _l in lines:
+        print(_l)
+        if log_file is not None:
+            log_file.write(_l + '\n')
+            log_file.flush()
 
     # 1. 资源完整性
     check('模型权重', os.path.exists(Config.MODEL_PATH), Config.MODEL_PATH)
@@ -1035,21 +1054,49 @@ def run_selftest(out_path=None):
     text = '\n'.join(lines)
     print(text)
 
-    if out_path:
+    if log_file is not None:
         try:
-            os.makedirs(os.path.dirname(out_path) or '.', exist_ok=True)
-            with open(out_path, 'w', encoding='utf-8') as f:
-                f.write(text + '\n')
-            print('\n报告已写入: {}'.format(out_path))
-        except OSError as exc:
-            print('报告写入失败: {}'.format(exc))
+            # 前面已逐条增量写入，这里只补最后的结论行，避免重复
+            log_file.write('结果: {}\n'.format(
+                '全部通过' if ok else '存在失败项'))
+            log_file.flush()
+            log_file.close()
+        except OSError:
+            pass
+    print('\n报告已写入: {}'.format(report_path))
+
+    if getattr(sys, 'frozen', False) and show_dialog:
+        _show_selftest_dialog(text, report_path, ok)
 
     return 0 if ok else 1
 
 
+def _show_selftest_dialog(text, report_path, ok):
+    """
+    打包成 windowed 程序时展示自检结果。
+
+    这里刻意用原生 Win32 MessageBox 而不是 QMessageBox：
+    自检模式是在 QApplication 创建之前调用的，此时进程里已经
+    加载了 torch，再初始化 Qt 有崩溃风险（已实测段错误）。
+    """
+    try:
+        import ctypes
+
+        title = 'GarbageDetection 自检'
+        summary = ('自检全部通过' if ok else '自检存在失败项')
+        body = '{}\n\n完整报告已保存到:\n{}'.format(summary, report_path)
+        MB_OK = 0x00
+        MB_ICONINFORMATION = 0x40
+        MB_ICONWARNING = 0x30
+        icon = MB_ICONINFORMATION if ok else MB_ICONWARNING
+        ctypes.windll.user32.MessageBoxW(None, body, title, MB_OK | icon)
+    except Exception:  # noqa: BLE001 - 弹窗失败不影响退出码
+        pass
+
+
 def main():
     if '--selftest' in sys.argv:
-        sys.exit(run_selftest())
+        sys.exit(run_selftest(show_dialog='--no-dialog' not in sys.argv))
 
     QApplication.setAttribute(Qt.AA_EnableHighDpiScaling, True)
     QApplication.setAttribute(Qt.AA_UseHighDpiPixmaps, True)

@@ -23,6 +23,7 @@ import time
 BASE = os.path.dirname(os.path.abspath(__file__))
 ICON_DIR = os.path.join(BASE, 'build')
 ICON_PATH = os.path.join(ICON_DIR, 'app.ico')
+APP_NAME = 'GarbageDetection'
 
 # ---------------------------------------------------------------- 预加载
 #
@@ -87,9 +88,24 @@ def _remove_tree_batched(path, batch=40):
     一次性删几千个文件容易触发系统的批量删除保护
     （WorkBuddy 的 safe-delete shim 会在超过阈值时要求确认），
     所以这里按批删除，跨过保护阈值。
+
+    安全约束：只允许删除项目内的构建产物目录（dist/ 与 build/），
+    绝不碰源码目录 —— 批量删除一旦被保护机制中断，
+    残留的半成品状态很容易误伤同名文件。
     """
     if not os.path.isdir(path):
         return
+
+    # 白名单：只删 dist/ 与 build/ 这两个构建输出目录
+    try:
+        rel = os.path.relpath(os.path.abspath(path), BASE)
+    except ValueError:
+        return
+    top = rel.split(os.sep)[0]
+    if top not in ('dist', 'build'):
+        print('拒绝删除非构建产物目录: {}'.format(path))
+        return
+
     entries = []
     for root, dirs, files in os.walk(path, topdown=False):
         for name in files:
@@ -111,24 +127,27 @@ def _remove_tree_batched(path, batch=40):
 
 def _archive_old_dist():
     """
-    把上一次的产物改名归档。
+    把上一次的产物挪到仓库外的暂存目录。
 
     PyInstaller 在 COLLECT 阶段会直接删掉同名目录，
-    大批量删除容易被系统保护拦下。先改名让它自己建新的，
-    归档目录随后分批清理。
+    而几千个文件的一次性删除容易被系统的批量删除保护拦下
+    （WorkBuddy 的 safe-delete shim 按「单轮删除数」限额）。
+    同盘 rename 不涉及删除，是最稳的做法。
     """
     dist = os.path.join(BASE, 'dist')
     old = os.path.join(dist, 'GarbageDetection')
     if not os.path.isdir(old):
         return
-    stamp = time.strftime('%H%M%S')
-    archived = os.path.join(dist, '_old_{}'.format(stamp))
+    trash = os.path.join(os.path.dirname(BASE), '_build_trash')
     try:
+        os.makedirs(trash, exist_ok=True)
+        stamp = time.strftime('%Y%m%d_%H%M%S')
+        archived = os.path.join(trash, 'GarbageDetection_' + stamp)
         os.rename(old, archived)
-        print('已归档旧产物: {}'.format(archived))
-        _remove_tree_batched(archived)
+        print('旧产物已挪至: {}'.format(archived))
+        print('（可手动删除，不影响打包）')
     except OSError as exc:
-        print('归档旧产物失败（可忽略）: {}'.format(exc))
+        print('挪走旧产物失败（可忽略）: {}'.format(exc))
 
 
 def make_icon():
@@ -166,6 +185,55 @@ def build(onefile=False):
     return result.returncode
 
 
+def _fix_msvc_runtime(dist_dir):
+    """
+    用系统里最新的 MSVC 运行时替换打包收集到的旧版本。
+
+    PyInstaller 会把某个依赖自带的 msvcp140.dll 收集进 _internal/，
+    实测收集到的是 14.14（VS2017 时代），而 torch 2.14 / Qt 需要 14.3x 以上。
+    新旧混用会在加载原生扩展时直接访问冲突（0xc0000005），而且报错的
+    故障模块指向 msvcp140.dll，很容易误判方向。
+
+    Windows 10/11 自带较新的 MSVC 运行时并随系统更新升级，
+    这里在打包完成后用系统那份覆盖过去，既保证兼容性又不增加体积。
+    """
+    import shutil
+
+    system = os.path.join(os.environ.get('SystemRoot', r'C:\Windows'),
+                          'System32')
+    names = ('msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll',
+             'concrt140.dll')
+
+    internal = None
+    for candidate in (os.path.join(dist_dir, APP_NAME, '_internal'),
+                      os.path.join(dist_dir, '_internal')):
+        if os.path.isdir(candidate):
+            internal = candidate
+            break
+    if internal is None:
+        print('未找到 _internal 目录，跳过 MSVC 运行时修正')
+        return
+
+    replaced = []
+    for name in names:
+        src = os.path.join(system, name)
+        dst = os.path.join(internal, name)
+        if not os.path.exists(src):
+            continue
+        try:
+            old_size = os.path.getsize(dst) if os.path.exists(dst) else 0
+            shutil.copy2(src, dst)
+            replaced.append('{}: {} -> {} 字节'.format(
+                name, old_size or '无', os.path.getsize(dst)))
+        except OSError as exc:
+            print('替换 {} 失败: {}'.format(name, exc))
+
+    if replaced:
+        print('已用系统版 MSVC 运行时覆盖:')
+        for r in replaced:
+            print('  ' + r)
+
+
 def report():
     dist = os.path.join(BASE, 'dist')
     if not os.path.isdir(dist):
@@ -191,7 +259,13 @@ def main():
     ap.add_argument('--onefile', action='store_true',
                     help='打成单文件 exe（启动较慢，但便于分发）')
     ap.add_argument('--clean', action='store_true', help='打包前清理旧产物')
+    ap.add_argument('--fix-runtime', action='store_true',
+                    help='只对已打包产物修正 MSVC 运行时，不重新打包')
     args = ap.parse_args()
+
+    if args.fix_runtime:
+        _fix_msvc_runtime(os.path.join(BASE, 'dist'))
+        return 0
 
     if args.clean:
         for d in ('dist', os.path.join('build', 'pyinstaller')):
@@ -231,6 +305,7 @@ def main():
         cleanup()
 
     if rc == 0:
+        _fix_msvc_runtime(os.path.join(BASE, 'dist'))
         report()
     else:
         print('\n打包失败，返回码 {}'.format(rc))

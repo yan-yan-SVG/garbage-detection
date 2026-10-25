@@ -53,9 +53,10 @@ excludes = [
     'PyQt5.QtMultimedia', 'PyQt5.QtBluetooth', 'PyQt5.Qt3DCore',
     'PyQt5.QtQuick', 'PyQt5.QtQml', 'PyQt5.QtDesigner',
     'PyQt5.QtTest', 'PyQt5.QtSql',
-    # 其它
-    'setuptools', 'pip', 'email', 'http', 'xmlrpc', 'pdb',
-    'pydoc_data', 'lib2to3',
+    # 其它（注意：标准库不要乱排除，torch / ultralytics 会用到
+    # email、http 等模块，排除后会在运行时报 No module named；
+    # distutils 更是被 setuptools 内置，排除会直接构建失败）
+    'pdb', 'pydoc_data', 'lib2to3',
 ]
 
 hiddenimports = [
@@ -83,9 +84,10 @@ a = Analysis(
     binaries=[],
     datas=datas,
     hiddenimports=hiddenimports,
-    hookspath=[],
+    # 自定义 hook 目录：其中的 rthooks.dat 会替换内置的 pyi_rth_pyqt5，
+    # 让它先加载 torch 再初始化 Qt，规避 OpenMP 运行库冲突
+    hookspath=[os.path.join(BASE, 'packaging', 'hooks')],
     hooksconfig={},
-    runtime_hooks=[],
     excludes=excludes,
     noarchive=False,
     optimize=0,

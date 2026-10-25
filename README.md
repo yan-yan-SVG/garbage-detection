@@ -222,6 +222,12 @@ imgsz=640），可一条命令复现：
 scipy / sklearn / polars 等与推理无关的模块，并内置模型权重与训练曲线数据，
 **目标机器不需要装 Python**。
 
+![打包后的程序](reports/exe_preview.png)
+
+> 标准库不要乱排除。`email`、`http` 被排除后 torch 会报
+> `No module named 'email'`；`distutils` 被排除则直接构建失败
+> （setuptools 内置了它）。
+
 打包后路径有两套概念（见 `Config.py`）：
 
 | 目录 | 用途 | 位置 |
@@ -247,22 +253,66 @@ dist\GarbageDetection\GarbageDetection.exe --selftest
 [PASS] 模型权重                         ...\models\best.pt
 [PASS] PyTorch                      2.14.1+cpu
 [PASS] ONNX Runtime                 1.31.0
-[PASS] 模型加载                         5.2 s
-[PASS] 样例推理                         fimg_1377.jpg -> 1 个目标, 201 ms
+[PASS] 模型加载                         5.4 s
+[PASS] 样例推理                         fimg_1377.jpg -> 1 个目标, 115 ms
       - 厨余垃圾 56% (52,12,496,467)
 结果: 全部通过
 ```
 
-### 打包过程中的一个坑
+报告同时写入 `output/selftest_report.txt`，退出码 0 表示全部通过。
+自动化场景可加 `--no-dialog` 跳过弹窗（弹窗是阻塞的）。
 
-Windows 上 PyQt5 与 ONNX Runtime 各自捆绑了一份 OpenMP 运行库，
-**先加载谁就绑定哪份，后加载的一方会直接崩溃**（PyQt5 先 → onnxruntime
-导入时硬崩溃；torch 则是可捕获的 `OSError`）。
+### 打包过程中的三个坑
 
-PyInstaller 的分析阶段会在隔离子进程里按固定顺序导入依赖，那里 PyQt5
-恰好排在 onnxruntime 前面，必然踩雷。`build_exe.py` 的解法是：打包期间临时
-往 `site-packages` 塞一个 `.pth`，让每个子进程启动时先加载 onnxruntime，
-打包结束后自动移除。这样既不污染开发环境，又能正常产出。
+打包时踩了三个互相叠加的坑，单看任何一个都不致命，叠在一起就表现为
+「exe 一启动就段错误，且没有任何堆栈」。这里记录下来。
+
+**坑一：OpenMP 运行库冲突**
+
+Windows 上 PyQt5 与 PyTorch / ONNX Runtime 各自捆绑了一份 OpenMP 运行库，
+先加载者绑定该 DLL，后加载者会因 DLL 初始化冲突而失败：
+
+| 加载顺序 | 结果 |
+| --- | --- |
+| PyQt5 → torch | `OSError: [WinError 1114]`（可捕获） |
+| PyQt5 → onnxruntime | **硬崩溃**，无任何堆栈 |
+| torch → PyQt5 → onnxruntime | 正常 |
+
+PyInstaller 有两处会踩雷：
+
+- *分析阶段*：它在隔离子进程里按固定顺序导入依赖，PyQt5 恰好排在
+  onnxruntime 之前 → 打包直接失败。
+  解法：`build_exe.py` 在打包期间临时往 `site-packages` 塞一个 `.pth`，
+  让每个子进程启动时先加载 onnxruntime，打包结束自动移除。
+- *运行阶段*：内置的 `pyi_rth_pyqt5` 会在主脚本之前 `import PyQt5.QtCore`，
+  抢先绑定了 Qt 那份 OpenMP，主脚本里的 torch 就再也加载不上了。
+  解法：`packaging/hooks/` 提供同名替换版，先加载 torch 再初始化 Qt。
+
+**坑二：MSVC 运行时版本太旧**
+
+PyInstaller 收集依赖时会把某个包自带的 `msvcp140.dll`（实测是 14.14，
+VS2017 时代）打进 `_internal/`，而 torch 2.14 / Qt 需要 14.3x 以上。
+新旧混用会在加载原生扩展时直接访问冲突（`0xc0000005`），
+而且报错的**故障模块指向 msvcp140.dll**，极易误判方向。
+
+解法：打包完成后用系统那份（Windows 10/11 自带且随更新升级）覆盖，
+`build_exe.py` 的 `_fix_msvc_runtime()` 负责这件事。
+
+**坑三：torchvision 的 C 扩展没进包**
+
+torchvision 不是用普通 `import` 加载扩展的，而是运行时按路径调用
+`torch.ops.load_library()`，静态分析发现不了，于是 `_C_stable.pyd`
+及其依赖全部缺失。后果是 torchvision 的算子没有注册，一加载模型就报：
+
+```
+operator torchvision::nms does not exist
+```
+
+ultralytics 的后处理依赖 `torchvision.ops.nms`，所以模型直接加载失败。
+
+解法：`packaging/hooks/hook-torchvision.py` 显式把包目录下的
+`.pyd` / `.dll` 收进包（注意 `collect_dynamic_libs` 只会收 `.dll`，
+扩展模块必须自己 glob）。
 
 ---
 

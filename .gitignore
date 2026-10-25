@@ -26,6 +26,8 @@ exports/*
 reports/*
 !reports/.gitkeep
 !reports/ui_preview.png
+!reports/annot_preview.png
+!reports/exe_preview.png
 !reports/benchmark.md
 !reports/benchmark.json
 !reports/eval_val.json
