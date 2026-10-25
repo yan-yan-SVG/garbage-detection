@@ -6,17 +6,17 @@
 
 | 后端 | 平均延迟 | 中位延迟 | P95 | 吞吐量 |
 | --- | --- | --- | --- | --- |
-| PyTorch (best.pt) | 75.91 ms | 75.22 ms | 83.75 ms | 13.2 FPS |
-| ONNX Runtime | 53.11 ms | 52.71 ms | 59.40 ms | 18.8 FPS |
+| PyTorch (best.pt) | 66.61 ms | 64.20 ms | 77.15 ms | 15.0 FPS |
+| ONNX Runtime | 66.29 ms | 66.27 ms | 69.24 ms | 15.1 FPS |
 
-**结论**：在当前 CPU 环境下 ONNX Runtime 更快，平均延迟相差 30.0%，吞吐比 1.43×。
+**结论**：在当前 CPU 环境下 ONNX Runtime 更快，平均延迟相差 0.5%，吞吐比 1.00×。
 
 | 指标 | 数值 |
 | --- | --- |
-| 平均延迟差异 | -30.0% |
-| 吞吐比 (PyTorch / ONNX) | 1.43× |
-| PyTorch 吞吐 | 13.2 FPS |
-| ONNX 吞吐 | 18.8 FPS |
+| 平均延迟差异 | -0.5% |
+| 吞吐比 (PyTorch / ONNX) | 1.00× |
+| PyTorch 吞吐 | 15.0 FPS |
+| ONNX 吞吐 | 15.1 FPS |
 
 ## 后端一致性校验
 

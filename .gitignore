@@ -59,3 +59,6 @@ Thumbs.db
 
 # 素材生成中间文件
 generated-images/
+
+# 文档校验工具的本地依赖
+node_modules/

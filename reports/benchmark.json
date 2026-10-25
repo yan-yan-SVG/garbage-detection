@@ -7,20 +7,20 @@
   "processor": "AMD64 Family 25 Model 117 Stepping 2, AuthenticAMD",
   "python": "3.13.14",
   "torch": {
-    "mean_ms": 75.91,
-    "median_ms": 75.22,
-    "min_ms": 67.16,
-    "max_ms": 89.04,
-    "p95_ms": 83.75,
-    "fps": 13.17
+    "mean_ms": 66.61,
+    "median_ms": 64.2,
+    "min_ms": 60.63,
+    "max_ms": 83.59,
+    "p95_ms": 77.15,
+    "fps": 15.01
   },
   "onnx": {
-    "mean_ms": 53.11,
-    "median_ms": 52.71,
-    "min_ms": 47.27,
-    "max_ms": 60.98,
-    "p95_ms": 59.4,
-    "fps": 18.83
+    "mean_ms": 66.29,
+    "median_ms": 66.27,
+    "min_ms": 62.51,
+    "max_ms": 71.5,
+    "p95_ms": 69.24,
+    "fps": 15.09
   },
   "parity": {
     "shape_match": true,

@@ -1,0 +1,13 @@
+{
+  "name": "garbagedetection-docs",
+  "private": true,
+  "type": "module",
+  "description": "README 文档校验工具的依赖（mermaid 语法 / 锚点 / 引用符号）",
+  "scripts": {
+    "check:mermaid": "node verify_mermaid.mjs README.md"
+  },
+  "devDependencies": {
+    "jsdom": "^25.0.0",
+    "mermaid": "^11.0.0"
+  }
+}
