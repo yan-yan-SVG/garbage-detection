@@ -1,0 +1,55 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "garbage-detection"
+version = "1.0.0"
+description = "基于 YOLOv8 的四分类垃圾目标检测桌面客户端（PyQt5）"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "GarbageDetection" }]
+keywords = ["yolov8", "object-detection", "pytorch", "pyqt5", "onnx"]
+
+dependencies = [
+    "torch>=1.13.0",
+    "torchvision>=0.14.0",
+    "ultralytics>=8.1.0",
+    "opencv-python>=4.8.0",
+    "pillow>=10.0.0",
+    "numpy>=1.24.0",
+    "PyQt5>=5.15.0",
+    "pyyaml>=6.0",
+    "pandas>=2.0.0",
+]
+
+[project.optional-dependencies]
+# ONNX 加速后端（运行 export_onnx.py / 在界面切换到 ONNX Runtime 时需要）
+onnx = [
+    "onnx>=1.14.0",
+    "onnxruntime>=1.16.0",
+]
+dev = [
+    "pytest>=7.4.0",
+    "pyinstaller>=6.0.0",
+]
+
+[project.scripts]
+# 命令行批处理入口：garbage-detect TestFiles/ --export-csv
+garbage-detect = "detect_cli:main"
+
+[tool.setuptools]
+py-modules = ["Config", "MainProgram", "detect_cli", "detect_tools",
+               "eval_model", "export_onnx", "prepare_assets", "train",
+               "ui_selfcheck"]
+
+[tool.setuptools.packages.find]
+include = ["UIProgram*"]
+
+[tool.setuptools.package-data]
+"UIProgram" = ["assets/*.png"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

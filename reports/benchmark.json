@@ -1,0 +1,29 @@
+{
+  "imgsz": 640,
+  "conf": 0.25,
+  "iou": 0.45,
+  "sample_count": 30,
+  "platform": "Windows-11-10.0.26300-SP0",
+  "processor": "AMD64 Family 25 Model 117 Stepping 2, AuthenticAMD",
+  "python": "3.13.14",
+  "torch": {
+    "mean_ms": 75.91,
+    "median_ms": 75.22,
+    "min_ms": 67.16,
+    "max_ms": 89.04,
+    "p95_ms": 83.75,
+    "fps": 13.17
+  },
+  "onnx": {
+    "mean_ms": 53.11,
+    "median_ms": 52.71,
+    "min_ms": 47.27,
+    "max_ms": 60.98,
+    "p95_ms": 59.4,
+    "fps": 18.83
+  },
+  "parity": {
+    "shape_match": true,
+    "max_abs_diff": 0.008698
+  }
+}

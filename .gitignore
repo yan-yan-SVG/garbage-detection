@@ -7,6 +7,7 @@ build/
 dist/
 .venv/
 venv/
+.pytest_cache/
 
 # PyQt
 *.pyc
@@ -20,8 +21,18 @@ save_data/*
 !save_data/.gitkeep
 exports/*
 !exports/.gitkeep
+
+# 报告目录：只保留要展示给别人的产物
 reports/*
 !reports/.gitkeep
+!reports/ui_preview.png
+!reports/benchmark.md
+!reports/benchmark.json
+!reports/eval_val.json
+!reports/eval_test.json
+
+# ultralytics 生成的标签缓存（可重新生成，不入库）
+datasets/**/*.cache
 
 # 训练中间产物（保留 results.csv 与关键曲线图）
 runs/detect/

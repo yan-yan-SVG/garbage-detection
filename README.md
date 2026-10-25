@@ -58,21 +58,32 @@
 ## 快速开始
 
 ```bash
-# 1. 安装依赖（CPU 版 torch）
-pip install -r requirements.txt
+# 一键配置环境（创建 .venv 并装齐依赖，Windows 下可直接双击 setup.bat）
+setup.bat
 
-# 2. 运行桌面客户端
-python MainProgram.py
+# 启动桌面客户端
+.venv/Scripts/python.exe MainProgram.py
 
-# 3. 命令行批量检测
-python detect_cli.py TestFiles/ --export-csv --export-json
+# 命令行批量检测
+.venv/Scripts/python.exe detect_cli.py TestFiles/ --export-csv --export-json
 
-# 4. 导出 ONNX 并生成推理加速对比报告
-python export_onnx.py
+# 导出 ONNX 并生成推理加速对比报告
+.venv/Scripts/python.exe export_onnx.py
 
-# 5. 界面自检（离屏启动 + 截图，改版后快速验证布局）
-python ui_selfcheck.py
+# 模型评测（复现下表的全部指标）
+.venv/Scripts/python.exe eval_model.py
+
+# 界面自检（离屏启动 + 截图，改版后快速验证布局）
+.venv/Scripts/python.exe ui_selfcheck.py
+
+# 跑单元测试
+.venv/Scripts/python.exe -m pytest
 ```
+
+> **为什么要用独立虚拟环境**
+> 桌面视觉项目对 Python 版本、torch / opencv / PyQt5 版本组合都很敏感，
+> 直接用系统 Python 容易撞版本冲突；换机器时也无法复现。
+> `setup.bat` 会在项目下建 `.venv`，一劳永逸。
 
 ### 目录结构
 
@@ -83,9 +94,13 @@ GarbageDetection/
 ├── detect_cli.py            # 命令行检测入口（无 GUI 依赖）
 ├── detect_tools.py          # 图像 / 标注工具函数
 ├── train.py                 # 训练脚本
+├── eval_model.py            # 模型评测：整体与分类别指标
 ├── export_onnx.py           # ONNX 导出 + 推理加速基准测试
 ├── ui_selfcheck.py          # 界面自检：离屏启动并截图到 reports/
 ├── prepare_assets.py        # 装饰素材后处理（抠图 / 裁切 / 切分）
+├── setup.bat                # 一键环境配置（建 .venv 并装齐依赖）
+├── pyproject.toml           # 项目元数据与依赖声明
+├── tests/                   # 单元测试（pytest）
 │
 ├── UIProgram/
 │   ├── theme.py             # 设计令牌与 QSS 样式表
@@ -122,15 +137,53 @@ python train.py --epochs 250 --batch 16
 
 ### 模型指标
 
-在 `runs/train/results.csv` 中记录了完整训练过程，界面右侧「训练指标」
-面板会实时绘制 mAP / Precision / Recall 曲线。
+以下数字由 `eval_model.py` 在 `best.pt` 上**实测**得出（val 548 张 / test 275 张，
+imgsz=640），可一条命令复现：
 
-| 指标 | 数值 |
-| --- | --- |
-| mAP@0.5 | 0.864 |
-| mAP@0.5:0.95 | 0.588 |
-| Precision | 0.885 |
-| Recall | 0.750 |
+```bash
+.venv/Scripts/python.exe eval_model.py --split val
+.venv/Scripts/python.exe eval_model.py --split test
+```
+
+| 指标 | val (548) | test (275) |
+| --- | --- | --- |
+| mAP@0.5 | **0.878** | **0.855** |
+| mAP@0.5:0.95 | **0.595** | **0.557** |
+| Precision | 0.882 | 0.816 |
+| Recall | 0.778 | 0.784 |
+
+各类别表现（val）：
+
+| 类别 | P | R | mAP50 | mAP50-95 |
+| --- | --- | --- | --- | --- |
+| 可回收垃圾 Recyclable | 0.862 | 0.761 | 0.848 | 0.586 |
+| 有害垃圾 Hazardous | 0.894 | 0.895 | 0.925 | 0.684 |
+| 厨余垃圾 Kitchen | 0.874 | **0.658** | 0.855 | **0.495** |
+| 其他垃圾 Other | 0.899 | 0.797 | 0.882 | 0.614 |
+
+**当前瓶颈是召回率而非精确率**：Precision 普遍在 0.86~0.90，而厨余 / 可回收
+两类的 Recall 明显偏低，mAP50-95 掉到 0.50 上下。混淆矩阵显示这部分漏检
+主要落进了 background（完全没框出来），而非判错类别。分析见
+「已知短板与优化方向」。
+
+训练过程本身记录在 `runs/train/results.csv`，界面右侧「训练指标」面板会
+实时绘制 mAP / Precision / Recall 曲线。
+
+### 已知短板与优化方向
+
+模型在 **170 epoch** 达到最优（配置写的 250，但提前收敛后 val 指标已回退，
+继续训练只会更差）。此后的曲线显示：
+
+- `train/box_loss` 由最低 0.837 回升到 0.844，`train/cls_loss` 同步回升
+- val Recall 由峰值 0.820 跌到 0.750
+
+即**已经出现过拟合**，因此优化方向不是「多训几轮」，而是：
+
+1. **加强数据增强**（mosaic / mixup / copy-paste），尤其是 copy-paste
+   可直接缓解小样本类别的漏检
+2. **补齐弱势类别样本**：厨余类仅占 21%，且形态跨度大
+3. **升级模型容量**：`yolov8n` → `yolov8s`，在同数据集上做选型对比
+4. **更细的评测**：`eval_model.py` 已支持按类别输出，可直接量化每次改动收益
 
 ---
 
@@ -147,10 +200,10 @@ python export_onnx.py          # 导出 ONNX + 跑基准测试
 
 | 后端 | 平均延迟 | P95 | 吞吐量 |
 | --- | --- | --- | --- |
-| PyTorch (best.pt) | 73.18 ms | 77.61 ms | 13.7 FPS |
-| ONNX Runtime | **67.29 ms** | **70.30 ms** | **14.9 FPS** |
+| PyTorch (best.pt) | 75.91 ms | 83.75 ms | 13.2 FPS |
+| ONNX Runtime | **53.11 ms** | **59.40 ms** | **18.8 FPS** |
 
-- ONNX Runtime 平均延迟降低 **8.0%**，吞吐提升至 **1.09×**
+- ONNX Runtime 平均延迟降低 **30.0%**，吞吐提升至 **1.43×**
 - **输出一致性校验**：两个后端原始预测张量最大绝对误差 `8.70e-03`（浮点误差量级），
   端到端检测结果完全一致 —— 类别、置信度、检测框坐标逐像素相同，
   可在界面上一键切换后端而不影响检测效果
@@ -194,7 +247,27 @@ PyTorch 与 ONNX 两条推理链路共用同一套 letterbox 预处理与坐标�
 
 Qt 与 PyTorch 各自打包了一份 OpenMP 运行库，若先加载 Qt 再加载 torch，
 `c10.dll` 初始化会失败（`WinError 1114`）。项目在入口处统一先导入 torch，
-并在 `UIProgram/__init__.py` 中避免 eager import，防止命令行工具被拖入 Qt 依赖。
+并在 `UIProgram/runtime_preload.py` 中避免 eager import，防止命令行工具被拖入 Qt 依赖。
+
+### 7. 环境隔离
+
+项目自带 `setup.bat` 与 `pyproject.toml`，在仓库内创建独立 `.venv`。
+不依赖系统 Python 的原因：torch / opencv / PyQt5 对版本组合敏感，
+且换机器时需要能一键复现。
+
+### 8. 自动化测试
+
+`tests/` 下 33 个用例覆盖最容易悄悄算错的几处：
+
+- YOLO 归一化坐标 ↔ 像素坐标的往返转换（多种分辨率）
+- letterbox 的缩放与补边方向
+- 按类别做 NMS（不同类别的重叠目标不应互相抑制）
+- 标注文件解析不执行任意代码（锁定住不再用 `eval()`）
+- CSV / JSON 导出的字段、编码与路径泄漏检查
+
+```bash
+.venv/Scripts/python.exe -m pytest
+```
 
 ---
 

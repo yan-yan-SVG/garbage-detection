@@ -1,0 +1,37 @@
+{
+  "weights": "best.pt",
+  "split": "val",
+  "imgsz": 640,
+  "overall": {
+    "mAP50": 0.8776,
+    "mAP50-95": 0.5945,
+    "precision": 0.8822,
+    "recall": 0.7777
+  },
+  "per_class": {
+    "recyclable waste": {
+      "precision": 0.862,
+      "recall": 0.7611,
+      "mAP50": 0.8476,
+      "mAP50-95": 0.586
+    },
+    "hazardous waste": {
+      "precision": 0.8942,
+      "recall": 0.8947,
+      "mAP50": 0.9252,
+      "mAP50-95": 0.6837
+    },
+    "kitchen waste": {
+      "precision": 0.8737,
+      "recall": 0.6575,
+      "mAP50": 0.8552,
+      "mAP50-95": 0.4945
+    },
+    "other waste": {
+      "precision": 0.8989,
+      "recall": 0.7972,
+      "mAP50": 0.8822,
+      "mAP50-95": 0.6138
+    }
+  }
+}
