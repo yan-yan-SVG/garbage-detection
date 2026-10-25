@@ -934,7 +934,123 @@ class MainWindow(QMainWindow):
         event.accept()
 
 
+def run_selftest(out_path=None):
+    """
+    无界面自检：检查资源、加载模型、对样例图跑一次真实推理。
+
+    打包后拿到新机器上时，先跑这个确认环境正常：
+
+        GarbageDetection.exe --selftest
+
+    返回 0 表示全部通过。
+    """
+    import time
+
+    import cv2
+    import numpy as np
+
+    from UIProgram.core.detector import Detector
+
+    lines = []
+    ok = True
+
+    def check(name, passed, detail=''):
+        nonlocal ok
+        ok = ok and passed
+        lines.append('[{}] {:<28} {}'.format('PASS' if passed else 'FAIL',
+                                             name, detail))
+
+    lines.append('GarbageDetection 自检报告')
+    lines.append('生成时间: {}'.format(time.strftime('%Y-%m-%d %H:%M:%S')))
+    lines.append('可执行文件: {}'.format(sys.executable))
+    lines.append('资源目录  : {}'.format(Config.RES_DIR))
+    lines.append('输出目录  : {}'.format(Config.OUT_DIR))
+    lines.append('-' * 60)
+
+    # 1. 资源完整性
+    check('模型权重', os.path.exists(Config.MODEL_PATH), Config.MODEL_PATH)
+    check('界面素材', os.path.exists(Config.LOGO_PATH), Config.ASSET_DIR)
+    check('空状态插画', os.path.exists(Config.EMPTY_STATE_PATH), '')
+    check('训练曲线', os.path.exists(Config.TRAIN_RESULTS_CSV), '')
+
+    # 2. 依赖可用性
+    try:
+        import torch
+        check('PyTorch', True, torch.__version__)
+    except Exception as exc:  # noqa: BLE001
+        check('PyTorch', False, str(exc))
+
+    try:
+        import onnxruntime
+        check('ONNX Runtime', True, onnxruntime.__version__)
+    except Exception as exc:  # noqa: BLE001
+        check('ONNX Runtime', False, '未安装（可选加速后端）')
+
+    # 3. 模型加载
+    detector = None
+    if os.path.exists(Config.MODEL_PATH):
+        try:
+            t0 = time.perf_counter()
+            detector = Detector(Config.MODEL_PATH, conf=0.25, iou=0.45,
+                                imgsz=Config.DEFAULT_IMGSZ)
+            detector.load()
+            check('模型加载', True,
+                  '{:.1f} s'.format(time.perf_counter() - t0))
+        except Exception as exc:  # noqa: BLE001
+            check('模型加载', False, str(exc))
+
+    # 4. 真实推理
+    if detector is not None:
+        sample = None
+        for folder in (Config.RES_DIR, Config.BASE_DIR):
+            cand = os.path.join(folder, 'TestFiles')
+            if os.path.isdir(cand):
+                files = sorted(f for f in os.listdir(cand)
+                               if f.lower().endswith(('.jpg', '.png')))
+                if files:
+                    sample = os.path.join(cand, files[0])
+                    break
+        if sample is None:
+            check('样例推理', False, '未找到样例图片')
+        else:
+            try:
+                img = cv2.imdecode(np.fromfile(sample, dtype=np.uint8),
+                                   cv2.IMREAD_COLOR)
+                t0 = time.perf_counter()
+                result, _ = detector.detect(img, os.path.basename(sample))
+                elapsed = (time.perf_counter() - t0) * 1000
+                check('样例推理', True,
+                      '{} -> {} 个目标, {:.0f} ms'.format(
+                          os.path.basename(sample), result.count, elapsed))
+                for r in result.records:
+                    lines.append('      - {} {:.0%} ({},{},{},{})'.format(
+                        r.class_name_zh, r.confidence,
+                        r.xmin, r.ymin, r.xmax, r.ymax))
+            except Exception as exc:  # noqa: BLE001
+                check('样例推理', False, str(exc))
+
+    lines.append('-' * 60)
+    lines.append('结果: {}'.format('全部通过' if ok else '存在失败项'))
+
+    text = '\n'.join(lines)
+    print(text)
+
+    if out_path:
+        try:
+            os.makedirs(os.path.dirname(out_path) or '.', exist_ok=True)
+            with open(out_path, 'w', encoding='utf-8') as f:
+                f.write(text + '\n')
+            print('\n报告已写入: {}'.format(out_path))
+        except OSError as exc:
+            print('报告写入失败: {}'.format(exc))
+
+    return 0 if ok else 1
+
+
 def main():
+    if '--selftest' in sys.argv:
+        sys.exit(run_selftest())
+
     QApplication.setAttribute(Qt.AA_EnableHighDpiScaling, True)
     QApplication.setAttribute(Qt.AA_UseHighDpiPixmaps, True)
     app = QApplication(sys.argv)
