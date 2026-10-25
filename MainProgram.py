@@ -72,6 +72,7 @@ class MainWindow(QMainWindow):
         self.model_ready = False
         self.worker = None
         self.loader = None
+        self._annotator = None
         self.current_records = []
         self.batch_results = []
         self.current_source = ''
@@ -261,6 +262,15 @@ class MainWindow(QMainWindow):
         self.btn_export.setObjectName('PrimaryButton')
         self.btn_export.setEnabled(False)
         lay.addWidget(self.btn_export)
+
+        # 工具
+        lay.addWidget(self._side_title('工具', 'TOOLS'))
+
+        self.btn_annotate = QPushButton('半自动标注')
+        self.btn_annotate.setObjectName('PrimaryButton')
+        self.btn_annotate.setToolTip(
+            '用模型预标注 + 人工校正，导出 YOLO 标签补齐数据集')
+        lay.addWidget(self.btn_annotate)
 
         self.btn_benchmark = QPushButton('加速对比报告')
         self.btn_benchmark.setObjectName('AccentButton')
@@ -514,6 +524,7 @@ class MainWindow(QMainWindow):
         self.btn_stop.clicked.connect(self.stop_detection)
         self.btn_export.clicked.connect(self.export_results)
         self.btn_benchmark.clicked.connect(self.run_benchmark)
+        self.btn_annotate.clicked.connect(self.open_annotator)
         self.btn_clear.clicked.connect(self.clear_results)
 
         self.conf_slider.valueChanged.connect(
@@ -867,6 +878,23 @@ class MainWindow(QMainWindow):
         QMessageBox.information(self, '导出成功',
                                 '检测结果已导出到:\n{}'.format(path))
 
+    # ================================================================ 标注工具
+    def open_annotator(self):
+        """打开半自动标注工具，复用已加载的模型实例（不再重复加载权重）。"""
+        from UIProgram.tools.annotator import AnnotatorWindow
+
+        if not self.model_ready:
+            QMessageBox.information(
+                self, '提示',
+                '模型尚未加载完成，请稍候再打开标注工具。')
+            return
+
+        if self._annotator is None:
+            self._annotator = AnnotatorWindow(detector=self.detector)
+        self._annotator.show()
+        self._annotator.raise_()
+        self._annotator.activateWindow()
+
     # ================================================================ 加速报告
     def run_benchmark(self):
         """在后台运行 ONNX 导出 + 推理对比脚本。"""
@@ -900,6 +928,9 @@ class MainWindow(QMainWindow):
         self._stop_worker()
         if self.loader is not None and self.loader.isRunning():
             self.loader.wait(2000)
+        if self._annotator is not None:
+            self._annotator.close()
+            self._annotator = None
         event.accept()
 
 
